@@ -1,43 +1,57 @@
 #!/usr/bin/env python3
-"""
-csv_to_report.py
-Simple CSV -> Excel report with summary (for client delivery).
-Usage: python csv_to_report.py input.csv output.xlsx
-"""
+import csv
 import sys
-import pandas as pd
+from openpyxl import Workbook
+from statistics import mean
 
-def make_report(csv_path, xlsx_path):
-    df = pd.read_csv(csv_path)
-    # Basic sanity checks
-    if df.empty:
-        raise SystemExit("Input CSV is empty.")
+def csv_to_excel(input_csv, output_xlsx):
+    wb = Workbook()
 
-    # Example numeric summary: detect numeric columns
-    numeric_cols = df.select_dtypes(include='number').columns.tolist()
+    # Raw Data sheet
+    ws_raw = wb.active
+    ws_raw.title = "raw_data"
 
-    # Create summary dataframe
-    summary = []
-    for col in numeric_cols:
-        summary.append({
-            'column': col,
-            'count': int(df[col].count()),
-            'mean': float(df[col].mean()),
-            'sum': float(df[col].sum()),
-            'min': float(df[col].min()),
-            'max': float(df[col].max())
-        })
-    summary_df = pd.DataFrame(summary)
+    with open(input_csv, newline='') as f:
+        reader = csv.reader(f)
+        headers = next(reader)
+        ws_raw.append(headers)
+        rows = []
+        for row in reader:
+            ws_raw.append(row)
+            rows.append(row)
 
-    # Write to Excel with two sheets
-    with pd.ExcelWriter(xlsx_path, engine='openpyxl') as writer:
-        df.to_excel(writer, sheet_name='raw_data', index=False)
-        summary_df.to_excel(writer, sheet_name='summary', index=False)
+    # Summary sheet
+    ws_summary = wb.create_sheet("summary")
 
-    print(f"Report written to {xlsx_path}")
+    numeric_data = {}
+    for i, h in enumerate(headers[1:], start=1):
+        try:
+            values = [float(r[i]) for r in rows if r[i]]
+            if values:
+                numeric_data[h] = {
+                    "total": sum(values),
+                    "average": mean(values),
+                    "min": min(values),
+                    "max": max(values)
+                }
+        except ValueError:
+            continue
+
+    ws_summary.append(["Column", "Total", "Average", "Min", "Max"])
+    for col, stats in numeric_data.items():
+        ws_summary.append([
+            col,
+            stats["total"],
+            stats["average"],
+            stats["min"],
+            stats["max"]
+        ])
+
+    wb.save(output_xlsx)
+    print(f"✅ Report generated: {output_xlsx}")
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:
-        print("Usage: python csv_to_report.py input.csv output.xlsx")
-        sys.exit(1)
-    make_report(sys.argv[1], sys.argv[2])
+        print("Usage: csv_to_report.py input.csv output.xlsx")
+    else:
+        csv_to_excel(sys.argv[1], sys.argv[2])
